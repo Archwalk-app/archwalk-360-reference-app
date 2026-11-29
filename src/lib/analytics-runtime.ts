@@ -1,3 +1,4 @@
+import { approvedAttribution } from "./analytics-attribution";
 import { isAnalyticsUrl, validMeasurementId } from "./analytics-policy";
 
 // Old localStorage grants never covered the demo. Deliberately do not migrate them.
@@ -8,6 +9,7 @@ type AnalyticsWindow = Window & { dataLayer?: IArguments[]; gtag?: (...args: unk
 const measurementId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
 let configured = false, consentGranted = false, stopped = false, guarded = false;
 let lastPage = "";
+let entryAttribution: Record<string, string> | undefined;
 function target() { return window as AnalyticsWindow; }
 export function readAnalyticsConsent(): AnalyticsConsent {
   if (typeof document === "undefined") return null;
@@ -28,7 +30,7 @@ function disable() {
     Object.assign(window, { ["ga-disable-" + measurementId]: true });
 }
 function pageFields() {
-  return { page_location: location.origin + location.pathname, page_referrer: "", page_title: location.pathname };
+  return { page_location: location.origin + location.pathname, page_referrer: entryAttribution?.page_referrer ?? "", page_title: location.pathname };
 }
 /** Installed before Google. Private navigation opts out for this document's lifetime. */
 export function installAnalyticsNavigationGuard() {
@@ -65,6 +67,8 @@ export function startAnalytics() {
     trackPageView();
     return;
   }
+  // Read entry attribution only after consent, once per eligible document.
+  entryAttribution = approvedAttribution(location.href, document.referrer);
   configured = consentGranted = true;
   target().dataLayer ??= [];
   // Google's queue uses arguments objects.
@@ -75,7 +79,7 @@ export function startAnalytics() {
   });
   target().gtag?.("js", new Date());
   target().gtag?.("config", measurementId, {
-    ...pageFields(), send_page_view: false, cookie_domain: "archwalk.app", cookie_path: "/",
+    ...entryAttribution, ...pageFields(), send_page_view: false, cookie_domain: "archwalk.app", cookie_path: "/",
     allow_google_signals: false, allow_ad_personalization_signals: false,
   });
   trackPageView();

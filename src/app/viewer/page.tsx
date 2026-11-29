@@ -6,13 +6,16 @@ export const metadata: Metadata = {
   title: "Hallwyl Museum — Interactive 360° Experience | ArchWalk",
   description:
     "Explore four historic rooms of Stockholm’s Hallwyl Museum through authentic photography and five interactive panorama views. An independent ArchWalk 360 demonstration.",
+  alternates: { canonical: "https://demo.archwalk.app/viewer" },
   openGraph: {
+    url: "https://demo.archwalk.app/viewer",
+    type: "website",
     title: "Hallwyl Museum — A collector’s world",
     description:
       "Four historic rooms. Five panorama views. Explore an independent digital exhibition powered by ArchWalk 360.",
     images: [
       {
-        url: "/museum/great-drawing-room.webp",
+        url: "https://demo.archwalk.app/museum/great-drawing-room.webp",
         width: 1600,
         height: 1100,
         alt: "The gilded Great Drawing Room at Hallwyl Museum",
@@ -22,7 +25,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Hallwyl Museum — Interactive 360° Experience",
-    images: ["/museum/great-drawing-room.webp"],
+    images: ["https://demo.archwalk.app/museum/great-drawing-room.webp"],
   },
 };
 export default async function ViewerPage({

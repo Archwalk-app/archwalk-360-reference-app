@@ -45,7 +45,7 @@ Next.js 16.4.3 reported an existing security advisory and initially stopped the 
 - The GA owner must apply and verify the coordinated stream settings. Local tests cannot certify production dashboard configuration or actual Realtime/DebugView ingestion.
 - Old open v1 documents must reload to run shared withdrawal logic. Background timer throttling can delay checks on inactive tabs, and requests already in flight cannot be recalled. Host-only legacy cookies on a sibling domain clear when that host checks or is visited.
 - Real museum rendering, native fullscreen on physical mobile devices and measured frame-rate/bundle budgets still need a production smoke test. The existing desktop/mobile interaction regressions pass; analytics adds no dependency or core viewer-runtime change.
-- Campaign attribution work remains separate: queries and referrers are deliberately omitted. Keep the mirrored runtime implementations synchronized across these independent repositories.
+- Phase 1 adds reviewed campaign values and approved external origins; see the current analytics guide. Keep the mirrored attribution policy synchronized across repositories.
 
 ## Changed files
 

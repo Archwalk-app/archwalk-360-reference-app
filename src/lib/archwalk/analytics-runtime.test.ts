@@ -7,10 +7,10 @@ import ts from "typescript";
 
 // Execute the real modules in isolated documents with a shared first-party cookie jar.
 const lib = process.cwd().endsWith("archwalk-360-reference-app") ? "src/lib" : "lib";
-function documentAt(href: string, jar = new Map<string, string>(), env = "production", preview = "", blocked = false, ignoreWrites = false) {
+function documentAt(href: string, jar = new Map<string, string>(), env = "production", preview = "", blocked = false, ignoreWrites = false, referrer = "") {
   const location = new URL(href);
   const window = new EventTarget() as EventTarget & Record<string, any>;
-  const document = new EventTarget();
+  const document = Object.assign(new EventTarget(), { referrer });
   const writes: string[] = [];
   const timers: (() => void)[] = [];
   Object.defineProperty(document, "cookie", {
@@ -50,9 +50,9 @@ test("unknown, declined and old unscoped grants never initialize Google", () => 
   const doc = documentAt(publicUrl);
   doc.jar.set("archwalk.analytics-consent.v1", "granted");
   doc.api.startAnalytics();
-  assert.equal(doc.window.dataLayer, undefined);
+  assert.equal(Boolean(doc.window.dataLayer), false);
   doc.api.setAnalyticsConsent("denied"); doc.api.startAnalytics();
-  assert.equal(doc.window.dataLayer, undefined);
+  assert.equal(Boolean(doc.window.dataLayer), false);
   assert.equal(doc.api.readAnalyticsConsent(), "denied");
 });
 test("explicit consent uses shared scope, sanitized manual views and no duplicate anchors/queries", () => {
@@ -125,7 +125,7 @@ test("blocked cookie access fails closed without breaking the document", () => {
   const doc = documentAt(publicUrl, undefined, "production", "", true);
   assert.equal(doc.api.readAnalyticsConsent(), null);
   doc.api.pauseAnalytics(); doc.api.setAnalyticsConsent("granted"); doc.api.startAnalytics();
-  assert.equal(doc.window.dataLayer, undefined);
+  assert.equal(Boolean(doc.window.dataLayer), false);
 });
 
 
@@ -134,7 +134,7 @@ test("a refused withdrawal write cannot reactivate an old stored grant", () => {
   const doc = documentAt(publicUrl, first.jar, "production", "", false, true);
   doc.api.setAnalyticsConsent("denied"); doc.api.startAnalytics();
   assert.equal(doc.window["ga-disable-G-MZYPJQTCPJ"], true);
-  assert.equal(doc.window.dataLayer, undefined);
+  assert.equal(Boolean(doc.window.dataLayer), false);
 });
 
 test("demo withdrawal revokes acquisition scope and demo acceptance cannot revive it", () => {
@@ -146,4 +146,53 @@ test("demo withdrawal revokes acquisition scope and demo acceptance cannot reviv
   assert.equal(doc.jar.has("archwalk_acquisition_context_v1"), false);
   doc.api.setAnalyticsConsent("granted");
   assert.ok(doc.jar.get("archwalk_acquisition_consent_v1")?.startsWith("denied."));
+});
+
+
+test("approved entry campaigns and origin-only referrals configure GA after consent", () => {
+  const doc = documentAt(publicUrl + "?utm_source=newsletter&utm_medium=email&utm_campaign=archwalk-360&token=PRIVATE", undefined,
+    "production", "", false, false, "https://www.google.com/search?q=PRIVATE#PRIVATE");
+  doc.api.startAnalytics();
+  assert.equal(Boolean(doc.window.dataLayer), false);
+  doc.api.setAnalyticsConsent("granted");
+  const config = doc.window.dataLayer.find((row: any) => row[0] === "config")[2];
+  assert.equal(config.campaign_source, "newsletter");
+  assert.equal(config.campaign_medium, "email");
+  assert.equal(config.campaign_name, "archwalk-360");
+  assert.equal(config.page_referrer, "https://www.google.com/");
+  assert.equal(doc.events().length, 1);
+  doc.history.pushState({}, "", path + "?utm_source=partner&utm_medium=referral");
+  doc.api.startAnalytics();
+  assert.equal(doc.events().length, 1);
+  assert.equal(doc.window.dataLayer.filter((row: any) => row[0] === "config").length, 1);
+  assert.ok(!JSON.stringify(doc.window.dataLayer).includes("PRIVATE"));
+});
+
+test("attribution rejects arbitrary, sensitive, encoded and duplicate campaign values", () => {
+  const policy = documentAt(publicUrl).load("analytics-attribution");
+  for (const query of [
+    "utm_source=someone%40example.com&utm_medium=email", "utm_source=google&utm_medium=cpc&utm_campaign=private-token",
+    "utm_source=google&utm_source=google&utm_medium=cpc", "utm_source=google&utm_medium=email%20",
+    "utm_source=google", "utm_source=GOOGLE&utm_medium=cpc", "utm_source=google&utm_medium=cpc&utm_campaign=demo%2500",
+  ]) {
+    const result = policy.approvedAttribution(publicUrl + "?" + query, "");
+    assert.equal(result.campaign_source, undefined, query);
+    assert.equal(result.page_referrer, "");
+  }
+  for (const referrer of ["https://archwalk.app/private?token=PRIVATE", "https://demo.archwalk.app/viewer", "https://private.example/PRIVATE",
+    "https://www.google.com.evil.test/", "https://PRIVATE@www.google.com/search", "http://www.google.com/search", "https://www.google.com:8443/search"]) {
+    assert.equal(policy.approvedAttribution(publicUrl, referrer).page_referrer, "", referrer);
+  }
+});
+
+test("internal cross-app referral does not create a campaign or replace GA identity", () => {
+  const jar = new Map<string, string>();
+  jar.set("_ga", "existing-client"); jar.set("_ga_MZYPJQTCPJ", "existing-session");
+  const doc = documentAt(publicUrl, jar, "production", "", false, false, "https://archwalk.app/360?utm_campaign=PRIVATE");
+  doc.api.setAnalyticsConsent("granted");
+  const config = doc.window.dataLayer.find((row: any) => row[0] === "config")[2];
+  assert.equal(config.campaign_source, undefined);
+  assert.equal(config.page_referrer, "");
+  assert.equal(jar.get("_ga"), "existing-client");
+  assert.equal(jar.get("_ga_MZYPJQTCPJ"), "existing-session");
 });

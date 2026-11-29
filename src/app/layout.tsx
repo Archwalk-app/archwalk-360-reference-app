@@ -14,7 +14,7 @@ const sourceSerif = Source_Serif_4({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://archwalk-360-reference-app.vercel.app"),
+  metadataBase: new URL("https://demo.archwalk.app"),
   title: "Independent 360° showcases | ArchWalk",
   description:
     "Independent cultural and hospitality showcases demonstrating ArchWalk 360 on a third-party website.",

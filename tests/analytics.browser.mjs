@@ -175,6 +175,23 @@ try {
   assert.equal(quiet.count("demo_viewer_loaded"), 0); assert.equal(quiet.count("demo_engaged"), 0);
   await quiet.page.getByRole("link", { name: "Credits", exact: true }).first().click();
   await quiet.wait("page_view", 2); await quiet.wait("demo_open", 2);
+  // Exercise the real Google serializer with a reviewed campaign and origin-only referral.
+  const attributed = await setup();
+  await attributed.page.goto("https://archwalk.app/360?utm_source=newsletter&utm_medium=email&utm_campaign=archwalk-360&token=PRIVATE", {
+    referer: "https://www.google.com/search?q=PRIVATE",
+  });
+  await attributed.page.getByRole("button", { name: "Accept", exact: true }).click();
+  await attributed.wait("page_view", 1);
+  const entry = attributed.events.find(event => event.en === "page_view");
+  assert.equal(entry.cs, "newsletter"); assert.equal(entry.cm, "email"); assert.equal(entry.cn, "archwalk-360");
+  assert.equal(entry.dr, "https://www.google.com/");
+  assert.ok(!JSON.stringify(attributed.events).includes("PRIVATE"));
+  await attributed.page.goto("https://demo.archwalk.app/viewer", { referer: "https://archwalk.app/360" });
+  await attributed.wait("page_view", 2);
+  const continued = attributed.events.filter(event => event.en === "page_view")[1];
+  assert.equal(continued.cid, entry.cid); assert.equal(continued.sid, entry.sid);
+  assert.ok(!continued.dr);
+  console.log("PASS: reviewed campaign, sanitized referral and shared campaign session");
   // Fresh contexts test production host restrictions and private entries.
   for (const url of ["https://localhost/viewer", "https://preview.vercel.app/viewer", "https://demo.archwalk.app/demo-login", "https://demo.archwalk.app/plugin", "https://demo.archwalk.app/editor"]) {
     const excluded = await setup();

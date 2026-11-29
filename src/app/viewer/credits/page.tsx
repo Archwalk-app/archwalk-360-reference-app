@@ -3,6 +3,7 @@ import Link from "next/link";
 import { MuseumHeader } from "../museum-header";
 import credits from "../../../../public/museum/credits.json";
 export const metadata: Metadata = {
+  alternates: { canonical: "https://demo.archwalk.app/viewer/credits" },
   title: "Photograph credits & sources — Hallwyl Museum | ArchWalk",
 };
 export default function CreditsPage() {

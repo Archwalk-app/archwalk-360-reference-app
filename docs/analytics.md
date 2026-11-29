@@ -18,7 +18,7 @@ The first-party `archwalk_analytics_marketing_demo_v2` cookie stores `granted` o
 
 Withdrawal on either site writes a shared denial, disables GA, updates consent and clears visible `_ga` cookies at host and parent-domain scopes. Other open documents check the shared cookie on focus/visibility and every second (background browser timer throttling can delay checks). Every custom event and page view independently rechecks it synchronously. Already in-flight requests cannot be recalled. Old host-only cookies on a sibling hostname can only be cleared when that hostname is visited or its open tab checks; new GA identifiers explicitly use the parent domain on both apps. Other essential technologies remain separate from this preference. The runtime is mirrored in the two independent repositories; keep its consent and page-view logic synchronized when making future changes.
 
-Both applications use explicit `page_view` events, with `send_page_view:false`. Only origin plus allowlisted pathname is sent as `page_location`; `page_title` is a safe pathname and `page_referrer` is empty. Queries and fragments are discarded, including `/viewer?tour=1` and museum section anchors. A pathname change sends one view; query/hash changes and tour/photo toggles send none. The same ID, parent-domain GA cookies and cookie path preserve client/session continuity across the two subdomains after shared acceptance. External campaign attribution improvements are a separate follow-up: this implementation deliberately drops campaign queries and all referrers.
+Both applications use explicit `page_view` events, with `send_page_view:false`. Only origin plus allowlisted pathname is sent as `page_location`; `page_title` is a safe pathname and `page_referrer` is blank except for explicitly approved external origins. Queries and fragments are discarded, including `/viewer?tour=1` and museum section anchors. A pathname change sends one view; query/hash changes and tour/photo toggles send none. The same ID, parent-domain GA cookies and cookie path preserve client/session continuity across the two subdomains after shared acceptance. Approved campaign fields are set at configuration time; see the Phase 1 attribution policy below.
 
 ## Event definitions
 
@@ -26,7 +26,7 @@ All demo events include static `demo_type=hallwyl_museum`. Events never contain 
 
 | Event | Trigger / safe parameters |
 | --- | --- |
-| `page_view` | Initial consented public document and each subsequent allowed pathname change; sanitized location, title and empty referrer |
+| `page_view` | Initial consented public document and each subsequent allowed pathname change; sanitized location, title and approved-origin-only referrer |
 | `demo_open` | Each consented public demo page visit; independent of tour mounts |
 | `demo_tour_start` | Each interactive tour iframe mount, including direct `?tour=1` entry; if consent is accepted while it remains mounted, count its start then |
 | `demo_viewer_loaded` | First valid AW360-016 `ready` per iframe mount; numeric `scene_index` |
@@ -61,3 +61,20 @@ For cross-application browser verification, build both apps with the measurement
 6. In GA4 Reports > Realtime compare hostnames, paths and event counts. For DebugView use a GA debugging browser extension in a dedicated verification session; this integration never enables `debug_mode` for normal users. In Admin > DebugView confirm safe parameters and event order. Register event-scoped custom dimensions such as `demo_type`, `cta_placement`, `source_page`, `interaction_kind`, `error_code`, `fullscreen_mode`, and numeric `scene_index` as needed.
 
 Source tests cannot verify GA dashboard configuration, live ingestion, real museum rendering, or frame-rate budgets on physical mobile devices. The fixture covers transport and host behavior without modifying the core viewer runtime or embed contract. Perform the release checks above and a real museum/mobile smoke test after review.
+
+
+## Phase 1 attribution policy
+
+After shared consent, both runtimes read entry attribution once on an eligible public document. They use GA's documented `campaign_source`, `campaign_medium`, `campaign_name` configuration fields, without appending campaign queries to sanitized page locations. See [Google configuration reference](https://developers.google.com/analytics/devguides/collection/ga4/reference/config).
+
+Exact approved values (case sensitive):
+
+- `utm_source`: `google`, `bing`, `newsletter`, `linkedin`, `facebook`, `instagram`, `partner`.
+- `utm_medium`: `cpc`, `organic`, `email`, `social`, `referral`.
+- Optional `utm_campaign`: `archwalk-360`, `seo-phase-1`, `launch`, `newsletter`, `virtual-tour-guide`, `demo`.
+
+Source and medium are required together. Duplicate or unknown values reject the entire campaign. Other query fields, including term/content/click IDs, are never forwarded. Add a new approved campaign through code review in both repositories; never add customer names, addresses, emails, identifiers or arbitrary values. Example: `?utm_source=newsletter&utm_medium=email&utm_campaign=archwalk-360`.
+
+External referrals use only exact HTTPS origins in `analytics-attribution.ts` (Google's listed country domains, Bing, DuckDuckGo, Yahoo, LinkedIn, Facebook, Instagram, GitHub, ChatGPT and Perplexity). Paths, queries, fragments and credentials are never sent. Unknown sites, non-HTTPS origins and internal marketing/demo referrals stay blank. This deliberately undercounts unapproved referral sources. No attribution cookie, localStorage or cross-link decoration is added. Existing parent-domain GA client/session cookies and the same stream preserve marketing-to-demo continuity; internal demo entry does not set a new campaign.
+
+Required GA owner configuration remains unchanged: disable Enhanced Measurement automatic page/history views and other automatic collection before rollout. Manual dedupe cannot suppress page views generated by stream settings. Verify Realtime/DebugView after approval with a test campaign, organic referral, demo transition and consent withdrawal. No GA Admin changes are made by this implementation. Existing Direct history cannot be reattributed.
